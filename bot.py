@@ -3,7 +3,7 @@ import json
 import uuid
 import logging
 from datetime import datetime
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, BotCommand
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -594,12 +594,50 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ В лобби", callback_data=f"room_ref_{rid}")]])
         await query.edit_message_text(msg, parse_mode="Markdown", reply_markup=kb)
 
+async def cmd_cases(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    profile = get_user(user.id, user.first_name)
+    rows = [
+        [InlineKeyboardButton(f"{c['title']} • {c['difficulty']}", callback_data=f"case_open_{cid}")]
+        for cid, c in CASES.items()
+    ]
+    rows.append([InlineKeyboardButton("⬅️ На дашборд", callback_data="menu_main")])
+    await update.message.reply_text("📂 **Выбор дела:**", parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
+
+async def cmd_profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    profile = get_user(user.id, user.first_name)
+    text = (
+        f"👤 **Профиль детектива**\n\n"
+        f"• Имя: **{profile['name']}**\n"
+        f"• Очки: **{profile['xp']} XP**\n"
+        f"• Улик найдено: **{total_clues_found(profile)}**"
+    )
+    await update.message.reply_text(text, parse_mode="Markdown", reply_markup=back_dash_kb())
+
+async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "ℹ️ Команды: /start — дашборд, /cases — дела, /profile — профиль, /help — справка.",
+        reply_markup=back_dash_kb(),
+    )
+
+async def post_init(app: Application):
+    await app.bot.set_my_commands([
+        BotCommand("start", "Главный экран и статистика"),
+        BotCommand("cases", "Список расследований"),
+        BotCommand("profile", "Профиль и XP"),
+        BotCommand("help", "Справка по игре"),
+    ])
+
 def main():
     token = os.environ.get("BOT_TOKEN")
     if not token:
         raise ValueError("Не задана переменная окружения BOT_TOKEN!")
-    app = Application.builder().token(token).build()
+    app = Application.builder().token(token).post_init(post_init).build()
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("cases", cmd_cases))
+    app.add_handler(CommandHandler("profile", cmd_profile))
+    app.add_handler(CommandHandler("help", cmd_help))
     app.add_handler(CallbackQueryHandler(button_handler))
     print("Mystery Case v2 запущен!")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
